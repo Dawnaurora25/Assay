@@ -22,7 +22,7 @@ path = "src/lib.rs"
 libfuzzer-sys = "0.4.13"
 # testutils brings the SDK's `arbitrary` support (re-exported as
 # soroban_sdk::testutils::arbitrary), mock auths and the in-process host.
-soroban-sdk = { version = "29.0.1", features = ["testutils"] }
+soroban-sdk = { version = "30.0.0", features = ["testutils"] }
 assay-safety-registry = { path = "../contracts/safety-registry" }
 
 [[bin]]

@@ -17,7 +17,7 @@ WASM := $(CONTRACTS)/out/assay_safety_registry.wasm
 NETWORK ?= testnet
 SOURCE ?= assay-attester
 CONTRACT_ID ?= CBK4FBIHMDTXCUPE4E3ZDVSFJSCY5FJETTKNIQPN4LFJIKKIBLKIXQ73
-STELLAR_CLI_VERSION := 27.1.0
+STELLAR_CLI_VERSION := 30.1.0
 
 .PHONY: help doctor all build build-release test soak test-notify test-changelog test-preimage test-reproducibility test-stellar-cli-version check-translations test-check-translations cover lint fmt vet run clean \
 	offline-test e2e-standalone e2e-ui record-e2e-replay contract-fuzz \
@@ -175,8 +175,14 @@ contract-lint: ## Check contract formatting and run clippy with warnings denied
 	cd $(CONTRACTS) && cargo fmt --all -- --check
 	cd $(CONTRACTS) && cargo clippy --all-targets -- -D warnings
 
-contract-build: ## Compile the contracts to wasm without the stellar optimizer
-	cd $(CONTRACTS) && cargo build --release --target wasm32v1-none
+# contract-build is the plain compile: every contract, no wasm optimizer,
+# into $(CONTRACTS)/target/wasm32v1-none/release/. It goes through the stellar
+# CLI because soroban-sdk 30 refuses a wasm build any other way: its build
+# script requires STELLAR_CLI_VERSION >= 30 from `stellar contract build`, since
+# the contract spec is only correct once the CLI has shaken it. A plain
+# `cargo build --target wasm32v1-none` now fails by design.
+contract-build: check-stellar-cli-version ## Compile the contracts to wasm without the stellar optimizer
+	stellar contract build --manifest-path $(CONTRACTS)/Cargo.toml --optimize=false
 
 # contract-fuzz replays the committed regression inputs, then runs the registry
 # sequence fuzzer (#611) for CONTRACT_FUZZ_SECS. It needs a nightly toolchain
@@ -221,8 +227,8 @@ check-stellar-cli-version: ## Check the pinned Stellar CLI version
 	fi
 
 # build-contract produces the deployable artifact. It goes through the stellar
-# CLI rather than cargo because the CLI also runs the wasm optimizer and checks
-# the exported interface; contract-build above is the plain compile.
+# CLI because the CLI also runs the wasm optimizer and checks the exported
+# interface; contract-build above is the same build without the optimizer.
 build-contract: check-stellar-cli-version ## Build the attestation contract
 	stellar contract build --manifest-path $(CONTRACTS)/Cargo.toml \
 		--package assay-safety-registry --out-dir $(CONTRACTS)/out

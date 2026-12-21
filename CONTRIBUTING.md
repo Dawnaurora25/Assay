@@ -209,13 +209,23 @@ cargo audit --file assay-contracts/Cargo.lock
 
 Reproducing a wasm hash recorded in [docs/deployment.md](docs/deployment.md)
 takes the same toolchain the deployment was built with, not just the same
-source. Three versions decide the optimized bytes:
+source. Three versions decide the optimized bytes. The source on `main` builds
+with the pinned toolchain; the deployed contracts were built with an earlier
+one, and stay recorded as such until a redeploy is recorded:
 
-| Component | Recorded build |
-| --- | --- |
-| `stellar` CLI | 27.1.0 |
-| Rust target | `wasm32v1-none` |
-| `soroban-sdk` | 27.0.5 |
+| Component | Pinned (this source) | Recorded deployment build |
+| --- | --- | --- |
+| `stellar` CLI | 30.1.0 | 27.1.0 |
+| Rust target | `wasm32v1-none` | `wasm32v1-none` |
+| `soroban-sdk` | 30.1.0 | 27.0.5 |
+
+The pinned CLI is `STELLAR_CLI_VERSION` in the Makefile, the version the CI
+contract job installs, and the `stellar_cli` that
+`assay-contracts/wasm-size-baseline.json` was recorded with; bump all three
+together. `make verify-wasm` compares against the recorded deployment build,
+so it reports `unverifiable` under the pinned CLI until the next redeploy
+records new hashes; to reproduce the deployed bytes, build the deployment's
+source ref (`make verify-wasm SOURCE_REF=<ref>`) with CLI 27.1.0.
 
 The Rust compiler channel is pinned in
 `assay-contracts/rust-toolchain.toml`, together with the `rustfmt` and `clippy`

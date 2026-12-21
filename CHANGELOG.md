@@ -64,6 +64,18 @@ matching section — see [CONTRIBUTING.md](CONTRIBUTING.md#changelog).
 
 ### safety-registry
 
+- **2026-12-19 — built with `soroban-sdk` 30.1.0 and `stellar` CLI 30.1.0.**
+  The SDK now declares each `Result`-returning entrypoint's error as the
+  contract's own `Error` enum in the published spec (`error_type: {udt: Error}`)
+  where 29 wrote the generic `error`. This affects `init`, `attest`, `attest_many`,
+  `revoke`, `revoke_many`, `transfer_admin`, `accept_admin`,
+  `cancel_admin_transfer` and `get_safety_many`. Entrypoints, arguments, return
+  types, `Error` codes and their wire encoding (`ScError::Contract(code)`) are
+  unchanged, so a caller sees the same values and bindings generated from the
+  spec gain typed errors. `INTERFACE_VERSION` stays 5: no Rust signature or
+  error code changed. Source only: the deployed 2026-08-15 build is unaffected
+  until a redeploy is recorded
+  ([#793](https://github.com/use-assay/Assay/issues/793)).
 - **2026-12-21 — `attest_as` takes `preimage_version`.** Like `attest`, the
   self-authorised write now stores the encoding version its caller names
   instead of a constant ([#609](https://github.com/use-assay/Assay/issues/609)).
@@ -138,6 +150,11 @@ matching section — see [CONTRIBUTING.md](CONTRIBUTING.md#changelog).
 
 ### example-gate
 
+- **2026-12-19 — built with `soroban-sdk` 30.1.0 and `stellar` CLI 30.1.0.**
+  As for the registry, `__constructor`, `deposit` and `admission` now declare the
+  gate's `Error` enum as their error type in the spec instead of the generic
+  `error`; signatures, codes and wire encoding are unchanged. Source only
+  ([#793](https://github.com/use-assay/Assay/issues/793)).
 - **2026-10-20 — `policy()` and deposit validation.** The gate exposes its
   configured policy for on-chain inspection and validates the deposit path;
   the decision *not* to store the scan time on chain is recorded as a
