@@ -167,6 +167,10 @@ matching section — see [CONTRIBUTING.md](CONTRIBUTING.md#changelog).
 
 ## CLI and HTTP API
 
+- **2026-12-21 — `Retry-After` on refused requests.** The `429` from
+  `GET /api/v1/events` and the `503` from `GET /readyz` now carry an integer
+  `Retry-After`, in seconds, and `openapi.yaml` declares it
+  ([#806](https://github.com/use-assay/Assay/issues/806)).
 - **2026-12-18 — account exposure in the UI, `serve -record/-replay`, browser
   end-to-end tests.** The UI gains an account exposure mode over
   `/api/v1/exposure` (`/?account=G…`): paged to the end, `Retry-After`
