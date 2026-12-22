@@ -256,13 +256,18 @@ type Meta struct {
 	SchemaVersion  int    `json:"schema_version"`
 	RouteVersion   string `json:"route_version"`
 	ScannerVersion string `json:"scanner_version"`
+	// Network is the network the server's scans read from by default. A
+	// client can use it to decide which ?network= value to send first.
+	Network string `json:"network"`
 }
 
 func (s *Server) handleMeta(w http.ResponseWriter, _ *http.Request) {
+	ns, _ := s.defaultNetwork()
 	writeJSON(w, http.StatusOK, Meta{
 		SchemaVersion:  mechanics.ReportSchemaVersion,
 		RouteVersion:   "v1",
 		ScannerVersion: version.Report(),
+		Network:        NetworkName(ns.network),
 	})
 }
 

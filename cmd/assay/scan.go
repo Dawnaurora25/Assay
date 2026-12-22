@@ -47,7 +47,9 @@ func runScan(args []string, d commandDeps) error {
 		"serve every upstream response from a recording made with -record")
 	fromPath := fs.String("from", "",
 		"read assets from PATH, one per line (- for stdin); prints NDJSON in input order")
-	parallel := fs.Int("parallel", 2, "with -from, number of concurrent scans (1-8)")
+	fileFlag := fs.String("f", "",
+		"read assets from FILE, one per line (- for stdin); prints NDJSON in input order (alias for -from)")
+	parallel := fs.Int("parallel", 2, "with -from/-f or several positional assets, number of concurrent scans (1-8)")
 	holder := fs.String("holder", "",
 		"holder account to add trustline exposure for (G..., M..., or C...)")
 	format := fs.String("format", "json", "output format: json or text")
@@ -62,21 +64,48 @@ func runScan(args []string, d commandDeps) error {
 			return fmt.Errorf("scan: %w", err)
 		}
 	}
-	if *fromPath != "" {
+	batchPath := *fromPath
+	if *fileFlag != "" {
+		if batchPath != "" {
+			return usagef("scan: -from and -f are mutually exclusive")
+		}
+		batchPath = *fileFlag
+	}
+
+	var batchInputs []string
+	if batchPath != "" {
 		if fs.NArg() != 0 {
-			return usagef("scan: -from cannot be combined with a positional asset")
+			return usagef("scan: -from/-f cannot be combined with a positional asset")
 		}
 		if *holder != "" {
-			return usagef("scan: -holder cannot be combined with -from")
+			return usagef("scan: -holder cannot be combined with -from/-f")
 		}
 		if *format == "text" {
-			return usagef("scan: -format text cannot be combined with -from")
+			return usagef("scan: -format text cannot be combined with -from/-f")
 		}
 		if *parallel < 1 || *parallel > 8 {
 			return usagef("scan: -parallel must be between 1 and 8")
 		}
-	} else if fs.NArg() != 1 {
-		return usagef("scan takes exactly one asset (CODE-ISSUER or a C… SAC address)")
+		inputs, err := readScanInputs(batchPath)
+		if err != nil {
+			return err
+		}
+		batchInputs = inputs
+	} else if fs.NArg() == 0 {
+		return usagef("scan takes at least one asset (CODE-ISSUER or a C… SAC address)")
+	} else if fs.NArg() == 1 {
+		// single-asset mode: output is unchanged
+	} else {
+		if *holder != "" {
+			return usagef("scan: -holder cannot be combined with several assets")
+		}
+		if *format == "text" {
+			return usagef("scan: -format text cannot be combined with several assets")
+		}
+		if *parallel < 1 || *parallel > 8 {
+			return usagef("scan: -parallel must be between 1 and 8")
+		}
+		batchInputs = fs.Args()
 	}
 	if *recordDir != "" && *replayDir != "" {
 		return fmt.Errorf("-record and -replay are mutually exclusive")
@@ -103,8 +132,8 @@ func runScan(args []string, d commandDeps) error {
 	// exactly the case worth reproducing, so everything it did fetch is kept.
 	defer finish()
 
-	if *fromPath != "" {
-		return runScanFrom(*fromPath, *parallel, d, scanFn, scanner, assetLists(), cache())
+	if batchInputs != nil {
+		return runScanInputs(batchInputs, *parallel, d, scanFn, scanner, assetLists(), cache())
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -235,14 +264,14 @@ func oneLine(s string) string {
 	return strings.Join(strings.Fields(s), " ")
 }
 
-func runScanFrom(path string, parallel int, d commandDeps, scanFn func(context.Context, mechanics.Asset) (*mechanics.Report, error), scanner *scan.Scanner, lists []string, opts scan.Options) error {
+func readScanInputs(path string) ([]string, error) {
 	var reader io.Reader
 	if path == "-" {
 		reader = os.Stdin
 	} else {
 		f, err := os.Open(path)
 		if err != nil {
-			return fmt.Errorf("scan -from: %w", err)
+			return nil, fmt.Errorf("scan -from: %w", err)
 		}
 		defer func() { _ = f.Close() }()
 		reader = f
@@ -258,8 +287,20 @@ func runScanFrom(path string, parallel int, d commandDeps, scanFn func(context.C
 		inputs = append(inputs, line)
 	}
 	if err := sc.Err(); err != nil {
-		return fmt.Errorf("scan -from: %w", err)
+		return nil, fmt.Errorf("scan -from: %w", err)
 	}
+	return inputs, nil
+}
+
+func runScanFrom(path string, parallel int, d commandDeps, scanFn func(context.Context, mechanics.Asset) (*mechanics.Report, error), scanner *scan.Scanner, lists []string, opts scan.Options) error {
+	inputs, err := readScanInputs(path)
+	if err != nil {
+		return err
+	}
+	return runScanInputs(inputs, parallel, d, scanFn, scanner, lists, opts)
+}
+
+func runScanInputs(inputs []string, parallel int, d commandDeps, scanFn func(context.Context, mechanics.Asset) (*mechanics.Report, error), scanner *scan.Scanner, lists []string, opts scan.Options) error {
 	if scanner == nil {
 		scanner = d.scanner(lists, opts)
 	}
