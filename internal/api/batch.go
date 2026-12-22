@@ -123,7 +123,11 @@ func (s *Server) scanBatchItem(ctx context.Context, r *http.Request, raw string)
 	}
 
 	report, err := scanner.ScanWithHolder(ctx, asset, "")
-	s.logScanOutcome(r.Context(), report, err, s.scanStatusFor(report, err), asset.String())
+	var batchNetwork horizon.Network
+	if def, ok := s.defaultNetwork(); ok {
+		batchNetwork = def.network
+	}
+	s.logScanOutcome(r.Context(), report, err, s.scanStatusFor(report, err), asset.String(), batchNetwork)
 	if err != nil {
 		if errors.Is(err, horizon.ErrNotFound) {
 			result.Error = batchError(codeAssetNotFound, "asset not found on the ledger")

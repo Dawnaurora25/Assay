@@ -16,11 +16,14 @@ its variable, and the variable beats the built-in default.
 | `ASSAY_REGISTRY_NETWORK` | `verify`, `registry-history` | `testnet` | Network the registry's SAC ids are derived for. Flags: `-registry-network` (or the legacy `-network`). |
 | `ASSAY_SCAN_NETWORK` | `serve`, `verify` | `pubnet` | Network of the live Horizon scan. Flags: `-network` on `serve`, `-scan-network` on `verify`. |
 | `ASSAY_NETWORK` | `serve`, `verify`, `registry-history`, `doctor` | unset | **Deprecated, two meanings**: see below. |
+| `ASSAY_VERIFIER_DIR` | `serve` | unset (`/verify` is served without the module) | Directory holding `assay.wasm` and `wasm_exec.js` for the in-browser bundle verifier. Flag: `-verifier-dir`. |
 | `ASSAY_SCAN_RATE` | `serve` | `0` (no limit) | Per-client `/api/v1/scan` refill rate, requests/second. Flag: `-scan-rate`. |
 | `ASSAY_SCAN_BURST` | `serve` | `10` | Per-client `/api/v1/scan` burst when the rate is on. Flag: `-scan-burst`. |
 | `ASSAY_EXPOSURE_RATE` | `serve` | `1` | Per-client `/api/v1/exposure` refill rate. Flag: `-exposure-rate`. |
 | `ASSAY_EXPOSURE_BURST` | `serve` | `5` | Per-client `/api/v1/exposure` burst. Flag: `-exposure-burst`. |
 | `ASSAY_LIVE_DIFF` | `internal/differential` tests | unset | Set to `1` to run the live pubnet differential test; CI leaves it off. |
+| `ASSAY_MODEL_SEED` | `internal/history`, `internal/api` model tests | unset (a fresh seed per run) | Replays one model-based test sequence exactly; a failure prints the seed. See [testing.md](testing.md#model-based-tests). |
+| `ASSAY_WASM_SIZE` | `cmd/assay-wasm` size test | unset | Set to `1` to run the WebAssembly verifier's size-budget test, which builds the module. |
 
 Scripts also read `ASSAY_RPC_TIMEOUT` (`scripts/check-deployment.sh`,
 default 15 seconds per request).

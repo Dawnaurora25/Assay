@@ -155,7 +155,11 @@ func diffReports(fromPath, toPath string, fromRep, toRep *mechanics.Report) (*di
 		return nil, fmt.Errorf("diff: %s: %w", toPath, err)
 	}
 
-	t := temporal.Between(from, to)
+	// Two reports of the same CODE-ISSUER read from different networks describe
+	// two different assets (#41). Between returns the pair as an unknown
+	// transition with the reason, which is reported as such below rather than
+	// compared, so the cross-network error is not a failure of the command.
+	t, _ := temporal.Between(from, to)
 	res := &diffResult{
 		From:            fromPath,
 		To:              toPath,
@@ -194,6 +198,7 @@ func observationFromSavedReport(rep *mechanics.Report) (temporal.Observation, er
 	}
 	return temporal.Observation{
 		Asset:              rep.Asset,
+		Network:            rep.Network,
 		At:                 rep.ScannedAt.Time(),
 		Mechanics:          m,
 		Base:               rep.Base,
@@ -202,7 +207,6 @@ func observationFromSavedReport(rep *mechanics.Report) (temporal.Observation, er
 		Undetermined:       rep.Undetermined,
 		UndeterminedChecks: append([]string(nil), rep.UndeterminedChecks...),
 		Evidence:           append([]mechanics.Evidence(nil), rep.Evidence...),
-		Network:            rep.Network,
 		CheckSet:           append([]string(nil), rep.CheckSet...),
 	}, nil
 }

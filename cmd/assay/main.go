@@ -156,6 +156,12 @@ The verify command additionally accepts:
 
 The serve command additionally accepts:
   -history-retention N    observations kept per asset (default 256)
+  -network NAME[=URL]     network to serve; repeat to serve several (-network
+                          pubnet -network testnet), each optionally with its own
+                          Horizon URL (env ASSAY_SCAN_NETWORK for one)
+  -verifier-dir DIR       serve the in-browser bundle verifier at /verify from
+                          DIR's assay.wasm and wasm_exec.js (make verifier-wasm;
+                          env ASSAY_VERIFIER_DIR)
   -observe FILE           path to asset list file (text lines or attested.json) for scheduled observation
   -observe-interval DURATION
                           interval between scheduled scans (default 6h)

@@ -275,10 +275,45 @@ deployment that has reached `max_assets`, `missing` therefore means "not retaine
 as well as "never observed"; an asset that must stay pageable should not be left
 unscanned long enough to age out.
 
+**Changing a bound takes effect at the next start, whole.** A log written
+under a higher `-history-retention` (or asset cap) is loaded completely and the
+bounds are applied to each series' whole history, never record by record, so
+an asset is judged by its newest observation and kept or dropped entire. If
+anything was dropped the log is rewritten at once, so a later start with the
+higher bound cannot bring evicted observations back. Both properties are held
+by the model-based test ([testing.md](testing.md#model-based-tests)), which
+found that neither held before.
+
 Transitions are recomputed from retained observations on every request, so
 evicting an old observation can make an old transition unavailable. That is the
 honest consequence of a bounded history, and it is why the pair is returned
 alongside each difference.
+
+### Networks
+
+A history belongs to one network. The same `CODE-ISSUER` on pubnet and on
+testnet are two assets that share a name, and a transition derived between a
+pubnet observation and a testnet one would describe a change that never
+happened. So:
+
+- **A store is single-network.** A file-backed log records the network it was
+  written for and is refused, naming the file, by a server scanning another
+  (see the log format above). A server answering several networks
+  (`serve -network pubnet -network testnet`) keeps one store per network: the
+  default network keeps `-history PATH` and every other network keeps
+  `PATH.NAME`, each an ordinary log. In memory, each network has its own store.
+- **Every observation names its network.** `temporal.Observation` carries
+  `network` (the ledger passphrase). It is bookkeeping, outside every
+  `evidence_hash` preimage: the preimage already binds the network itself (from
+  `assay-evidence-v3`), and adding the field changes no digest.
+- **Comparing across networks is refused.** `temporal.Between` returns a
+  `*temporal.CrossNetworkError` (matching `temporal.ErrCrossNetwork`) and a
+  transition in state `unknown` when the two observations name different
+  networks. An observation that names no network cannot be shown to match one
+  that does, so that pair is `unknown` too, without an error.
+- **The response says which network.** `GET /api/v1/history` carries
+  `network`, and takes `?network=` like every network-scoped endpoint
+  ([api.md](api.md#networks)).
 
 ## Storage cost and ceiling
 
@@ -353,12 +388,14 @@ configured interval. It stops cleanly when the server shuts down.
 The endpoint's four required cases — empty history, a single observation,
 multiple observations with a transition, and an observation that is
 undetermined — are covered hermetically, with no network, along with pagination
-(`TestHistoryPaginationWalksTheHistory`, including the page-boundary transition)
-and the global bound:
+(`TestHistoryPaginationWalksTheHistory`, including the page-boundary transition),
+the global bound, network separation (`internal/api/network_test.go`), and a
+model-based test (see [testing.md](testing.md#model-based-tests)):
 
 ```sh
 go test ./internal/api/ -run History -v
 go test ./internal/history/ -v
+go test ./internal/history/ ./internal/api/ -run Model -count=1
 ```
 
 ## Verification

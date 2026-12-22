@@ -50,6 +50,7 @@ import (
 var docExampleAllowlist = map[string]string{
 	"docs/archive-verification.md: assay verify -at-ledger 12345678 -archive-url https://history.stellar.org/prd/core-testnet/core_testnet_001 GABC...ISSUER": "needs a history archive checkpoint, which the offline upstream stub does not serve",
 	"docs/archive-verification.md: assay verify -at-ledger 12345678 -json GABC...ISSUER":                                                                      "needs a history archive checkpoint, which the offline upstream stub does not serve",
+	"docs/offline-bundle.md: assay serve -verifier-dir build/verifier":                                                                                        "needs the WebAssembly verifier built by make verifier-wasm, which the test does not build",
 }
 
 const docAsset = verifyTestAssetCode + "-" + verifyTestAssetIssuer

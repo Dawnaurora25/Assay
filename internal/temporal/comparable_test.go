@@ -28,7 +28,7 @@ func TestCrossNetworkPairsAreNeverValid(t *testing.T) {
 	networks := []horizon.Network{"", horizon.PublicNet, horizon.TestNet, "Standalone Network ; February 2017"}
 	for _, a := range networks {
 		for _, b := range networks {
-			tr := temporal.Between(
+			tr, _ := temporal.Between(
 				on(a, obs(at(1), 0, mechanics.Clear, mechanics.Clear)),
 				on(b, obs(at(2), mechanics.MechClawbackEnabled, mechanics.High, mechanics.High)))
 			if a == b {
@@ -70,7 +70,7 @@ func TestScannerChangeAttribution(t *testing.T) {
 		{"new build, nothing moved", by("v1", all, clear), by("v2", all, unmoved), temporal.AttributionNone, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			tr := temporal.Between(tc.from, tc.to)
+			tr, _ := temporal.Between(tc.from, tc.to)
 			if tr.State != temporal.Valid {
 				t.Fatalf("state = %q: %s", tr.State, tr.Reason)
 			}

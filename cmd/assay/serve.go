@@ -16,6 +16,7 @@ import (
 
 	"github.com/use-assay/assay/internal/api"
 	historystore "github.com/use-assay/assay/internal/history"
+	"github.com/use-assay/assay/internal/horizon"
 	"github.com/use-assay/assay/internal/mechanics"
 	"github.com/use-assay/assay/internal/registry"
 	"github.com/use-assay/assay/internal/replay"
@@ -99,7 +100,10 @@ func runServeContext(parentCtx context.Context, args []string, log *slog.Logger)
 		scanName = os.Getenv("ASSAY_NETWORK")
 		fmt.Fprintln(os.Stderr, "ASSAY_NETWORK is deprecated for serve; use ASSAY_SCAN_NETWORK or -network")
 	}
-	network := networkFlag(fs, scanName)
+	var networks serveNetworks
+	fs.Var(&networks, "network",
+		"network to serve, as NAME or NAME=HORIZON_URL; repeat to serve several (pubnet, testnet, or a private "+
+			"passphrase with a URL). Default: the one the Horizon URL serves (env ASSAY_SCAN_NETWORK)")
 	cache := cacheFlags(fs)
 	addr := fs.String("addr", ":8080", "listen address")
 	historyPath := fs.String("history", "",
@@ -130,6 +134,9 @@ func runServeContext(parentCtx context.Context, args []string, log *slog.Logger)
 		"Soroban RPC endpoint -attested reads the registry through (env ASSAY_RPC_URL)")
 	stalenessWindow := fs.Duration("staleness-window", 0,
 		"age after which an attestation in the -attested set counts as stale; 0 uses the file's cadence")
+	verifierDir := fs.String("verifier-dir", os.Getenv("ASSAY_VERIFIER_DIR"),
+		"directory holding the bundle verifier (assay.wasm and wasm_exec.js, from make verifier-wasm) "+
+			"served at /verify; empty serves the page without the module (env ASSAY_VERIFIER_DIR)")
 	recordDir := fs.String("record", "",
 		"save every upstream response the server fetches into DIR, written on shutdown, for later -replay")
 	replayDir := fs.String("replay", "",
@@ -163,17 +170,28 @@ func runServeContext(parentCtx context.Context, args []string, log *slog.Logger)
 		return usagef("serve: -history-retention must be at least 1, got %d", *historyRetention)
 	}
 
-	// Resolve the Horizon URL: flag takes precedence, then environment variable.
-	hz := *horizonFlag
-	if hz == "" {
-		hz = os.Getenv("ASSAY_HORIZON_URL")
+	if len(networks) == 0 && scanName != "" {
+		// ASSAY_SCAN_NETWORK is the default for a single -network.
+		if err := networks.Set(scanName); err != nil {
+			return usagef("ASSAY_SCAN_NETWORK: %v", err)
+		}
 	}
-	hz, declare, err := selectNetwork(*network, hz)
+	lists, cacheOpts := assetLists(), cache()
+	scanners, defaultNetwork, err := serveScanners(networks, *horizonFlag,
+		os.Getenv("ASSAY_HORIZON_URL"), os.Getenv("ASSAY_SAC_ADMIN_RPC_URL"),
+		func() *scan.Scanner { return newScanner(lists, cacheOpts) })
 	if err != nil {
 		return err
 	}
-	// Set the env var so that newScanner() / scan.New() picks it up.
-	os.Setenv("ASSAY_HORIZON_URL", hz) // nolint:errcheck
+	if len(scanners) > 1 && (*recordDir != "" || *replayDir != "") {
+		return usagef("serve: -record and -replay capture one upstream and cannot be combined with several -network values")
+	}
+	if len(scanners) == 1 {
+		// Keep the single-network process environment exactly as before, so
+		// anything else in this process that reads ASSAY_HORIZON_URL sees the
+		// Horizon serve is reading.
+		os.Setenv("ASSAY_HORIZON_URL", scanners[defaultNetwork].Horizon.BaseURL) // nolint:errcheck
+	}
 
 	// The server is where a list configuration matters most: every scan it
 	// serves consults the same configured lists, attributed the same way, and
@@ -188,9 +206,16 @@ func runServeContext(parentCtx context.Context, args []string, log *slog.Logger)
 		}
 		srv.TrustedProxies = proxies
 	}
-	srv.Scanner = newScanner(assetLists(), cache())
-	if declare != "" {
-		srv.Scanner.Network = declare
+	srv.Scanner = scanners[defaultNetwork]
+	if *verifierDir != "" {
+		module, err := api.LoadVerifierModule(*verifierDir)
+		if err != nil {
+			return usagef("serve: -verifier-dir: %v", err)
+		}
+		srv.Verifier = module
+	}
+	if len(scanners) > 1 {
+		srv.Networks = scanners
 	}
 	finishRecording, err := serveRecording(srv.Scanner, *recordDir, *replayDir, log)
 	if err != nil {
@@ -211,6 +236,28 @@ func runServeContext(parentCtx context.Context, args []string, log *slog.Logger)
 	}
 	srv.History = historyStore
 	defer func() { _ = historyStore.Close() }()
+	if len(scanners) > 1 {
+		// Each network keeps its own single-network history, in the log format
+		// every history file uses. The default network keeps -history PATH, so
+		// an existing log is still read by the same server; every other network
+		// is kept in PATH.<name> (in memory when -history is not set).
+		srv.Histories = map[horizon.Network]*historystore.Store{defaultNetwork: historyStore}
+		for _, spec := range networks {
+			if spec.network == defaultNetwork {
+				continue
+			}
+			path := ""
+			if *historyPath != "" {
+				path = *historyPath + "." + spec.name
+			}
+			st, err := openHistoryForNetwork(path, *historyRetention, string(spec.network))
+			if err != nil {
+				return err
+			}
+			srv.Histories[spec.network] = st
+			defer func() { _ = st.Close() }()
+		}
+	}
 
 	// Parse the observation list before Handler builds the readiness prober,
 	// so the prober captures the scheduler state it reports on.
@@ -247,6 +294,10 @@ func runServeContext(parentCtx context.Context, args []string, log *slog.Logger)
 
 	errChan := make(chan error, 1)
 	go func() {
+		for n, sc := range scanners {
+			log.Info("assay serving network", "network", api.NetworkName(n),
+				"horizon", sc.Horizon.BaseURL, "default", n == defaultNetwork)
+		}
 		log.Info("assay listening", "addr", *addr, "history", *historyPath,
 			"network", srv.Scanner.Network, "horizon", srv.Scanner.Horizon.BaseURL,
 			"scan_limit", limits.scanSummary, "exposure_limit", limits.exposureSummary)

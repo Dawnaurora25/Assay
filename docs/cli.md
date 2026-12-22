@@ -88,6 +88,12 @@ The verify command additionally accepts:
 
 The serve command additionally accepts:
   -history-retention N    observations kept per asset (default 256)
+  -network NAME[=URL]     network to serve; repeat to serve several (-network
+                          pubnet -network testnet), each optionally with its own
+                          Horizon URL (env ASSAY_SCAN_NETWORK for one)
+  -verifier-dir DIR       serve the in-browser bundle verifier at /verify from
+                          DIR's assay.wasm and wasm_exec.js (make verifier-wasm;
+                          env ASSAY_VERIFIER_DIR)
   -observe FILE           path to asset list file (text lines or attested.json) for scheduled observation
   -observe-interval DURATION
                           interval between scheduled scans (default 6h)
@@ -193,8 +199,38 @@ A missing or mismatched root passphrase stops the scan. The evidence binds
 the full passphrase. Public reputation services and curated lists are
 inapplicable, so the reputation finding stays undetermined.
 
-One server scans one network. The history log does not record which, so do not
-reuse a `-history` file (the container's `/data` volume) across networks.
+### Serving both networks (`serve -network NAME=URL`)
+
+One `assay serve` can answer for pubnet and testnet at once. Give `-network`
+once per network, optionally with that network's Horizon:
+
+```sh
+./assay serve -network pubnet -network testnet
+./assay serve -network pubnet=https://horizon.example.org -network testnet=https://horizon-testnet.stellar.org
+```
+
+Each request picks its network with `?network=pubnet|testnet` (the full
+passphrase is accepted too), and pubnet answers when the parameter is absent,
+so a client written for a single-network server sees no change. A network the
+server was not started with is a `400 network_not_configured`, never a silent
+answer from the other ledger. Every network-scoped response names its network
+in the `X-Assay-Network` header and, for history and exposure, in the body.
+See [api.md](api.md#networks).
+
+Each network keeps its own history, rate-limit state and `/metrics` series, so
+the same `CODE-ISSUER` on both networks has two independent histories. With
+`-history PATH`, the default network keeps `PATH` and every other network keeps
+`PATH.NAME` (for example `PATH.testnet`); each file is an ordinary single-network
+history log. `/readyz` reports each network separately (see
+[api.md](api.md#get-readyz)).
+
+With more than one `-network`, every network's Horizon comes from its own
+`NAME=URL` or that network's SDF default. `-horizon` and `ASSAY_HORIZON_URL`
+name a single endpoint and would be ambiguous, so they are refused at startup,
+as is `ASSAY_SAC_ADMIN_RPC_URL` (it names one network's RPC). Scheduled
+observation (`-observe`) scans the default network: pubnet when it is served,
+otherwise the first `-network` given. One server started with a single
+`-network` behaves exactly as before.
 
 ### The Horizon endpoint (`-horizon`)
 

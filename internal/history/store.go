@@ -223,6 +223,7 @@ func OpenForNetwork(path string, n, m int, passphrase string) (_ *Store, err err
 	}
 	defer func() { _ = f.Close() }()
 
+	loaded := 0
 	sc := bufio.NewScanner(f)
 	// Observations carry evidence-derived check names and can legitimately be
 	// longer than the default 64 KiB line limit.
@@ -251,10 +252,31 @@ func OpenForNetwork(path string, n, m int, passphrase string) (_ *Store, err err
 			return nil, fmt.Errorf("%w: %s holds %q records but this server scans %q; point -history at a log for this network",
 				ErrNetworkMismatch, path, rec.Network, s.network)
 		}
-		s.insertLocked(rec.observation())
+		s.addLocked(rec.observation())
+		loaded++
 	}
 	if err := sc.Err(); err != nil {
 		return nil, fmt.Errorf("history: read %s: %w", path, err)
+	}
+	// The global bound is applied once, to the whole loaded set. Applying it per
+	// record, as an append does, would judge an asset by the part of its
+	// history read so far: records are stored series by series, so an asset
+	// whose older records come first could be evicted and then re-created from
+	// its newer ones, leaving a truncated history that reads as complete. That
+	// happened whenever a log was reopened with a lower asset bound; the
+	// model-based test (model_test.go) found it.
+	s.evictAssetsLocked()
+	// Close the log before any rewrite: on Windows a file that is still open
+	// cannot be replaced by rename. The deferred Close is then a no-op.
+	_ = f.Close()
+	if s.countLocked() < loaded {
+		// The bounds dropped records while loading (the log was written under
+		// a higher -history-retention or asset bound). Rewrite now so the file
+		// is again exactly the retained set: otherwise a later start with
+		// higher bounds would resurrect what this one evicted.
+		if err := s.persistLocked(); err != nil {
+			return nil, fmt.Errorf("history: rewrite %s under the current bounds: %w", path, err)
+		}
 	}
 	return s, nil
 }
@@ -365,9 +387,25 @@ func (s *Store) AssetCount() int {
 	return len(s.byAsset)
 }
 
-// insertLocked adds one observation and re-applies the retention bound. The
-// caller holds s.mu.
+// insertLocked adds one observation and re-applies both bounds. The caller
+// holds s.mu.
 func (s *Store) insertLocked(o temporal.Observation) {
+	s.addLocked(o)
+	s.evictAssetsLocked()
+}
+
+// countLocked is the number of observations retained. The caller holds s.mu.
+func (s *Store) countLocked() int {
+	n := 0
+	for _, list := range s.byAsset {
+		n += len(list)
+	}
+	return n
+}
+
+// addLocked inserts o into its asset's sequence in time order and applies the
+// per-asset bound, but not the global one. The caller holds s.mu.
+func (s *Store) addLocked(o temporal.Observation) {
 	key := o.Asset.String()
 	list := append(s.byAsset[key], o)
 	// Observations arrive in scan order, which is usually but not always time
@@ -379,7 +417,6 @@ func (s *Store) insertLocked(o temporal.Observation) {
 		list = list[len(list)-s.retention:]
 	}
 	s.byAsset[key] = list
-	s.evictAssetsLocked()
 }
 
 // evictAssetsLocked enforces the global asset bound. The caller holds s.mu.
