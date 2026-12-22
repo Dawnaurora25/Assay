@@ -167,6 +167,16 @@ matching section — see [CONTRIBUTING.md](CONTRIBUTING.md#changelog).
 
 ## CLI and HTTP API
 
+- **2026-12-22 — CORS origin configurable.** `assay serve` accepts
+  `-cors-origin` (default `*`, empty disables) to restrict cross-origin
+  browser access to `/api/` paths; the policy is documented in
+  `docs/api.md` and `docs/serving.md`. (#807)
+- **2026-12-22 — Release tag message policy documented.** Added
+  `docs/release-tag.md` describing the `Preimage:` and `ABI:` lines,
+  validation in `release.yml`, and `scripts/check-tag-message.sh`. (#810)
+- **2026-12-22 — `scripts/verify-release.sh`.** One-step release
+  verification (checksums plus provenance). (#809)
+
 - **2026-12-21 — `Retry-After` on refused requests.** The `429` from
   `GET /api/v1/events` and the `503` from `GET /readyz` now carry an integer
   `Retry-After`, in seconds, and `openapi.yaml` declares it
