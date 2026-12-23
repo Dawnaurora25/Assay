@@ -167,6 +167,13 @@ matching section — see [CONTRIBUTING.md](CONTRIBUTING.md#changelog).
 
 ## CLI and HTTP API
 
+- **2026-12-23 — Configurable CORS origin.** `assay serve` accepts
+  `-cors-origin` (default `*`, empty disables) and `ASSAY_CORS_ORIGIN` to
+  control browser access to `/api/` routes (#807).
+- **2026-12-23 — Release verification command.** Added
+  `scripts/verify-release.sh` to check release checksums and provenance (#809).
+- **2026-12-23 — Release tag message policy.** Documented required `Preimage:`
+  and `ABI:` lines and added a tag-message checker (#810).
 - **2026-12-22 — multi-asset `scan`, and the default network in `/api/v1/meta`.**
   `assay scan` accepts several positional assets and `-f FILE` (an alias for
   `-from`); like `-from`, a batch prints one NDJSON line per asset in input
