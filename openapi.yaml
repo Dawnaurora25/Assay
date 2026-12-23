@@ -1405,6 +1405,11 @@ components:
           description: >-
             The Assay build that produced reports on this server: the release
             tag, or "dev+<commit>" for a development build (#764).
+        network:
+          type: string
+          enum: [pubnet, testnet]
+          description: >-
+            The network this server's scans read from by default.
     Metrics:
       type: object
       description: >-

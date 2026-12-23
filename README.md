@@ -106,6 +106,7 @@ Check an attestation, investigate a verdict, audit what Assay claims.
 | [docs/history.md](docs/history.md) | The observation history API: what is retained, for how long, and what an empty history means |
 | [docs/differential.md](docs/differential.md) | Differential derivation: an independent re-derivation of ledger facts, compared against what the scanner produced |
 | [docs/debugging-a-verdict.md](docs/debugging-a-verdict.md) | A systematic procedure for investigating a surprising verdict back to its source |
+| [docs/consuming-reports.md](docs/consuming-reports.md) | How a client should branch on `undetermined`, `stale`, `unevaluated`, `mechanics` and severity, with a fail-closed default |
 | [docs/fail-closed.md](docs/fail-closed.md) | Every place a failure could influence the answer, classified as fail-closed or not, with the evidence |
 | [docs/ever-escalated-marker.md](docs/ever-escalated-marker.md) | Design (not implemented): an on-chain record that closes the reputation/attribution threat class |
 | [docs/threat-model.md](docs/threat-model.md) | The actors, what each can do, and which attacks Assay defends against, accepts, or scopes out |
