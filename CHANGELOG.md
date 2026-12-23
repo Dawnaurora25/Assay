@@ -167,16 +167,16 @@ matching section — see [CONTRIBUTING.md](CONTRIBUTING.md#changelog).
 
 ## CLI and HTTP API
 
-- **2026-12-22 — CORS origin configurable.** `assay serve` accepts
-  `-cors-origin` (default `*`, empty disables) to restrict cross-origin
-  browser access to `/api/` paths; the policy is documented in
-  `docs/api.md` and `docs/serving.md`. (#807)
-- **2026-12-22 — Release tag message policy documented.** Added
-  `docs/release-tag.md` describing the `Preimage:` and `ABI:` lines,
-  validation in `release.yml`, and `scripts/check-tag-message.sh`. (#810)
-- **2026-12-22 — `scripts/verify-release.sh`.** One-step release
-  verification (checksums plus provenance). (#809)
-
+- **2026-12-22 — multi-asset `scan`, and the default network in `/api/v1/meta`.**
+  `assay scan` accepts several positional assets and `-f FILE` (an alias for
+  `-from`); like `-from`, a batch prints one NDJSON line per asset in input
+  order, honours `-parallel`, and cannot be combined with `-holder` or
+  `-format text`. `GET /api/v1/meta` gains `network` (`pubnet` or `testnet`),
+  the network the server's scans read from by default (#797, #792).
+- **2026-12-22 — JSON error body for a handler panic.** A recovered panic now
+  answers `500` with the documented error shape, the new code `internal_error`
+  and a `request_id` matching `X-Request-Id`, instead of a closed connection
+  ([#805](https://github.com/use-assay/Assay/issues/805)).
 - **2026-12-21 — `Retry-After` on refused requests.** The `429` from
   `GET /api/v1/events` and the `503` from `GET /readyz` now carry an integer
   `Retry-After`, in seconds, and `openapi.yaml` declares it

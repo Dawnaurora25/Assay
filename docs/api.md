@@ -137,6 +137,7 @@ the message text.
 | `account_not_found` | The account does not exist on the ledger. |
 | `upstream_unavailable` | A required upstream call (Horizon, StellarExpert, Stellar RPC) failed. |
 | `rate_limited` | The client has exceeded a rate limit (exposure always; scan when configured); see `Retry-After`. |
+| `internal_error` | The server hit an unexpected fault (a recovered panic). The body also carries `request_id`, the value of the `X-Request-Id` header; quote it to an operator. |
 
 ## Conventions
 
@@ -624,9 +625,13 @@ emitted as:
 - `assay_scheduler_last_start_age_seconds`: gauge, seconds since the last scheduled observation started (`-1` if none).
 - `assay_scheduler_last_success_age_seconds`: gauge, seconds since the last successful scheduled observation (`-1` if none).
 - `assay_scheduler_failures_total`: counter, failed scheduled observation scans.
+- `assay_build_info{version="...",commit="...",network="..."}`: gauge, always `1`, one series per network the server answers. `version` is the build's version (a release tag, or `dev` / `dev+<commit>` for a development build); `commit` is the VCS revision, empty when the build carries none.
 
 The three scheduler series describe the whole server, not one network, so they
-carry no `network` label.
+carry no `network` label. `assay_build_info` carries the network it answers for.
+It is emitted only in the Prometheus format, so scrape it with `?format=prometheus`
+(for example `curl -s 'localhost:8080/metrics?format=prometheus' | grep build_info`);
+the default JSON body does not carry it.
 
 The JSON body carries the same scheduler values as `scheduler_last_start_age_seconds`,
 `scheduler_last_success_age_seconds`, and `scheduler_failures`.
