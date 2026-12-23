@@ -167,6 +167,11 @@ matching section — see [CONTRIBUTING.md](CONTRIBUTING.md#changelog).
 
 ## CLI and HTTP API
 
+- **2026-12-23 — `GET /api/v1/events` streams are no longer cut by the server write
+  timeout.** The handler clears the write deadline for its own connection, so a
+  client stays connected past the server's `WriteTimeout` instead of being
+  dropped about every two minutes and missing events during the reconnect. Other
+  routes keep their write timeout ([#794](https://github.com/use-assay/Assay/issues/794)).
 - **2026-12-23 — testnet `-record`/`-replay` covers the SAC admin read.**
   The Soroban RPC read of an asset's SAC admin used its own HTTP client, so
   `assay scan -network testnet -record` did not capture it and `-replay` let
