@@ -87,6 +87,10 @@ type Server struct {
 	// at GET /metrics. Nil-safe: the handlers treat a nil Metrics as
 	// "nothing counted", never as a crash.
 	Metrics *Metrics
+	// ScanTimeout bounds each /api/v1/scan and /api/v1/attestation request
+	// (#757); assay serve -scan-timeout sets it. Zero or negative uses
+	// DefaultScanTimeout.
+	ScanTimeout time.Duration
 	// Verifier is the built in-browser bundle verifier GET /verify loads from
 	// VerifierPath (#631). Nil serves the page with a 404 for the module, which
 	// the page explains; assay serve -verifier-dir sets it.
@@ -168,6 +172,7 @@ func NewServer(log *slog.Logger) *Server {
 // the same list to hold openapi.yaml to the surface the server actually serves.
 var Routes = []string{
 	"GET /api/v1/meta",
+	"GET /api/v1/checks",
 	"GET /api/v1/scan",
 	"POST /api/v1/scan/batch",
 	"GET /api/v1/history",
@@ -223,6 +228,7 @@ func (s *Server) Handler() http.Handler {
 
 	handlers := map[string]http.HandlerFunc{
 		"GET /api/v1/meta":        s.handleMeta,
+		"GET /api/v1/checks":      s.handleChecks,
 		"GET /api/v1/scan":        scanHandler,
 		"POST /api/v1/scan/batch": s.handleBatchScan,
 		"GET /api/v1/history":     s.handleHistory,
@@ -348,6 +354,10 @@ func (w *apiErrorWriter) Write(p []byte) (int, error) {
 	return n, nil
 }
 
+// Unwrap lets http.ResponseController reach the real writer, for example to
+// lift the write deadline on a long-lived stream.
+func (w *apiErrorWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
 // Flush keeps the SSE handler's http.Flusher assertion working through the
 // wrapper; without it the events endpoint would answer 500.
 func (w *apiErrorWriter) Flush() {
@@ -457,7 +467,7 @@ func (s *Server) handleScan(w http.ResponseWriter, r *http.Request) {
 	}
 	scanner := ns.scanner
 
-	ctx, cancel := context.WithTimeout(r.Context(), DefaultScanTimeout)
+	ctx, cancel := context.WithTimeout(r.Context(), s.scanTimeout())
 	defer cancel()
 
 	// A CODE-ISSUER input is parsed locally; a C… contract input is resolved
@@ -660,6 +670,12 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// The server-wide WriteTimeout bounds the whole response, which would cut a
+	// long-lived stream. Lift it for this connection only; other routes keep it.
+	// An error means the writer cannot set deadlines (a test recorder), so the
+	// stream has none to lift.
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Time{})
+
 	// Create a channel for this client.
 	clientCh := make(chan []byte, 10)
 
@@ -773,4 +789,12 @@ func (s *Server) scanStatusFor(report *mechanics.Report, err error) int {
 		return http.StatusBadGateway
 	}
 	return http.StatusOK
+}
+
+// scanTimeout is the deadline for one scan or attestation request.
+func (s *Server) scanTimeout() time.Duration {
+	if s.ScanTimeout > 0 {
+		return s.ScanTimeout
+	}
+	return DefaultScanTimeout
 }
